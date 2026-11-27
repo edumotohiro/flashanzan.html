@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>わくわく！フラッシュ暗算チャレンジ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: 丸みがあって読みやすいフォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 50%, #e0f2fe 100%);
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 数字フラッシュ表示エリアのアニメーション */
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0.2; }
+      60% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .flash-pop {
+      animation: popIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 昇級時のバウンスアニメーション */
+    @keyframes trophyBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      40% { transform: translateY(-14px) scale(1.1); }
+      70% { transform: translateY(-4px) scale(1.03); }
+    }
+    .trophy-bounce {
+      animation: trophyBounce 0.9s ease infinite;
+    }
+
+    /* ボタンの押し込み感 */
+    .btn-push {
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .btn-push:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15) !important;
+    }
+
+    /* 紙吹雪キャンバス */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-2 sm:p-4 text-slate-800">
+
+  <!-- 紙吹雪用キャンバス -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ヘッダー領域 -->
+  <header class="w-full max-w-lg bg-white/90 backdrop-blur rounded-3xl shadow-md border-2 border-amber-200 px-4 py-2.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm text-xl">
+        <i class="fa-solid fa-bolt"></i>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black text-amber-900 leading-tight">フラッシュ暗算</h1>
+        <p class="text-xs font-bold text-amber-600">20級から初段をめざそう！</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- 最高記録バッジ -->
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl px-2.5 py-1 text-center">
+        <div class="text-[10px] font-bold text-amber-700 leading-none">さいこう</div>
+        <div id="best-rank-badge" class="text-xs sm:text-sm font-black text-orange-600">20級</div>
+      </div>
+
+      <!-- 音ON/OFFボタン -->
+      <button id="sound-toggle-btn" type="button" aria-label="音の切り替え"
+        class="w-10 h-10 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-700 border-2 border-sky-300 flex items-center justify-center text-lg btn-push">
+        <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+      </button>
+
+      <!-- 級えらびモーダルを開くボタン -->
+      <button id="open-rank-modal-btn" type="button"
+        class="px-3 h-10 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-2 border-emerald-300 font-extrabold text-xs sm:text-sm flex items-center gap-1 btn-push">
+        <i class="fa-solid fa-list-ol"></i>
+        <span>級をえらぶ</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="w-full max-w-lg flex-1 flex flex-col justify-center my-2 gap-3">
+
+    <!-- 現在の級・進捗バーカード -->
+    <section class="bg-white/95 rounded-3xl shadow-md border-2 border-sky-200 p-3 sm:p-4">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2">
+          <span id="current-rank-label" class="inline-block bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-xl sm:text-2xl px-4 py-1 rounded-2xl shadow-sm">
+            20級
+          </span>
+          <div>
+            <div id="rank-desc" class="text-xs sm:text-sm font-extrabold text-slate-700">1けた・3口・ゆっくり</div>
+            <div id="rank-rule" class="text-[11px] font-bold text-slate-500">3もん中 2もんせいかいで しょうきゅう！</div>
+          </div>
+        </div>
+
+        <!-- 3問の星進捗 -->
+        <div class="flex flex-col items-end">
+          <span class="text-[10px] font-bold text-slate-500 mb-0.5">チャレンジ</span>
+          <div id="progress-stars" class="flex items-center gap-1 text-xl sm:text-2xl">
+            <i class="fa-regular fa-star text-slate-300"></i>
+            <i class="fa-regular fa-star text-slate-300"></i>
+            <i class="fa-regular fa-star text-slate-300"></i>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- フラッシュ表示スクリーン（黒板風・明るく見やすいディスプレイ） -->
+    <section class="relative bg-slate-900 rounded-3xl shadow-xl border-4 border-amber-400 p-4 sm:p-6 flex flex-col items-center justify-center min-h-[210px] sm:min-h-[240px] overflow-hidden">
+      <!-- 装飾用の角ドット -->
+      <div class="absolute top-3 left-3 w-2.5 h-2.5 rounded-full bg-slate-700"></div>
+      <div class="absolute top-3 right-3 w-2.5 h-2.5 rounded-full bg-slate-700"></div>
+      <div class="absolute bottom-3 left-3 w-2.5 h-2.5 rounded-full bg-slate-700"></div>
+      <div class="absolute bottom-3 right-3 w-2.5 h-2.5 rounded-full bg-slate-700"></div>
+
+      <!-- 上部ステータスラベル -->
+      <div id="screen-status" class="text-xs sm:text-sm font-extrabold text-amber-300 tracking-wider mb-1 h-5">
+        じゅんびは いいかな？
+      </div>
+
+      <!-- メインの数字・メッセージ表示 -->
+      <div id="display-area" class="flex-1 flex items-center justify-center w-full">
+        <button id="start-btn" type="button"
+          class="bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-white font-black text-2xl sm:text-3xl px-8 py-4 rounded-3xl shadow-[0_6px_0_#c2410c] btn-push flex items-center gap-3">
+          <i class="fa-solid fa-play"></i>
+          <span>スタート！</span>
+        </button>
+      </div>
+
+      <!-- 下部サブ情報（口数インジケーターや計算式振り返り） -->
+      <div id="screen-sub" class="text-xs sm:text-sm font-bold text-slate-300 mt-1 min-h-[24px] text-center">
+        でてくる 数字を ぜんぶ たそう！
+      </div>
+    </section>
+
+    <!-- 回答入力エリア（回答フェーズでアクティブ化） -->
+    <section id="input-panel" class="bg-white/95 rounded-3xl shadow-md border-2 border-amber-200 p-3 sm:p-4 transition-opacity duration-200">
+      <!-- 入力中の数字ボックス -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="text-sm sm:text-base font-extrabold text-slate-700 pl-1">
+          こたえ：
+        </div>
+        <div id="answer-box"
+          class="flex-1 bg-amber-50 border-2 border-amber-300 rounded-2xl h-12 sm:h-14 px-4 flex items-center justify-end text-2xl sm:text-3xl font-black text-slate-800 tracking-wider">
+          <span id="answer-text" class="text-slate-400">？</span>
+        </div>
+        <button id="backspace-btn" type="button" disabled
+          class="h-12 sm:h-14 px-3 sm:px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 disabled:opacity-40 text-rose-700 border-2 border-rose-300 font-extrabold text-sm sm:text-base flex items-center gap-1 btn-push">
+          <i class="fa-solid fa-delete-left"></i>
+          <span>けす</span>
+        </button>
+      </div>
+
+      <!-- 電卓風テンキー（0〜9 + こたえあわせ） -->
+      <div class="grid grid-cols-5 gap-1.5 sm:gap-2 mb-2">
+        <button type="button" data-num="1" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>1</button>
+        <button type="button" data-num="2" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>2</button>
+        <button type="button" data-num="3" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>3</button>
+        <button type="button" data-num="4" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>4</button>
+        <button type="button" data-num="5" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>5</button>
+
+        <button type="button" data-num="6" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>6</button>
+        <button type="button" data-num="7" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>7</button>
+        <button type="button" data-num="8" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>8</button>
+        <button type="button" data-num="9" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>9</button>
+        <button type="button" data-num="0" class="num-key h-12 sm:h-14 rounded-2xl bg-sky-50 hover:bg-sky-100 disabled:opacity-40 border-2 border-sky-200 shadow-[0_3px_0_#bae6fd] text-xl sm:text-2xl font-black text-slate-800 btn-push" disabled>0</button>
+      </div>
+
+      <!-- こたえあわせ・つぎへボタン -->
+      <button id="submit-btn" type="button" disabled
+        class="w-full h-12 sm:h-14 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 disabled:from-slate-300 disabled:to-slate-400 text-white font-black text-lg sm:text-xl shadow-[0_4px_0_#047857] disabled:shadow-none btn-push flex items-center justify-center gap-2">
+        <i class="fa-solid fa-check-circle"></i>
+        <span id="submit-btn-text">こたえあわせ！</span>
+      </button>
+    </section>
+
+  </main>
+
+  <!-- 級選択モーダル -->
+  <div id="rank-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-3xl shadow-2xl border-4 border-amber-300 w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-amber-100 border-b-2 border-amber-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-medal text-amber-600 text-xl"></i>
+          <h2 class="text-lg font-black text-amber-900">ちょうせんする級を えらぶ</h2>
+        </div>
+        <button id="close-rank-modal-btn" type="button"
+          class="w-9 h-9 rounded-full bg-white hover:bg-amber-200 text-slate-700 flex items-center justify-center font-bold">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="rank-list-container" class="p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <!-- JSで級ボタンを動的生成 -->
+      </div>
+      <div class="p-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500">
+        <span>※すきな級から れんしゅうできます</span>
+        <button id="reset-progress-btn" type="button" class="text-rose-600 underline font-bold">きろくをリセット</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 昇級・結果セット完了モーダル -->
+  <div id="result-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border-4 border-amber-400 w-full max-w-sm p-6 text-center relative overflow-hidden">
+      <div id="result-icon-wrap" class="w-20 h-20 mx-auto mb-3 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center text-4xl trophy-bounce shadow-inner">
+        <i id="result-icon" class="fa-solid fa-trophy"></i>
+      </div>
+      <h2 id="result-title" class="text-2xl font-black text-amber-600 mb-1">しょうきゅう おめでとう！</h2>
+      <p id="result-subtitle" class="text-sm font-bold text-slate-600 mb-3">3もん中 3もんせいかい！</p>
+
+      <div id="result-rank-box" class="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl py-3 px-4 mb-5">
+        <div class="text-xs font-bold text-amber-700">つぎの ステージ</div>
+        <div id="result-next-rank" class="text-3xl font-black text-orange-600">19級</div>
+        <div id="result-next-desc" class="text-xs font-bold text-slate-600 mt-0.5">1けた・3口・すこしはやい</div>
+      </div>
+
+      <button id="result-action-btn" type="button"
+        class="w-full py-3.5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-white font-black text-lg shadow-[0_5px_0_#c2410c] btn-push">
+        つぎの級へ すすむ！
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 小学2年生向け フラッシュ暗算チャレンジ
+     * 20級から初段まで全21段階のカリキュラム設計
+     */
+    const RANKS = [
+      { id: 0,  name: '20級', digits: 1, count: 3, showMs: 1200, gapMs: 250, label: '1けた・3口・ゆっくり' },
+      { id: 1,  name: '19級', digits: 1, count: 3, showMs: 1000, gapMs: 220, label: '1けた・3口・ふつう' },
+      { id: 2,  name: '18級', digits: 1, count: 3, showMs: 850,  gapMs: 200, label: '1けた・3口・すこしはやい' },
+      { id: 3,  name: '17級', digits: 1, count: 4, showMs: 1100, gapMs: 220, label: '1けた・4口・ゆっくり' },
+      { id: 4,  name: '16級', digits: 1, count: 4, showMs: 950,  gapMs: 200, label: '1けた・4口・ふつう' },
+      { id: 5,  name: '15級', digits: 1, count: 4, showMs: 800,  gapMs: 180, label: '1けた・4口・はやい' },
+      { id: 6,  name: '14級', digits: 1, count: 5, showMs: 1050, gapMs: 200, label: '1けた・5口・ゆっくり' },
+      { id: 7,  name: '13級', digits: 1, count: 5, showMs: 900,  gapMs: 180, label: '1けた・5口・ふつう' },
+      { id: 8,  name: '12級', digits: 1, count: 5, showMs: 750,  gapMs: 170, label: '1けた・5口・はやい' },
+      { id: 9,  name: '11級', digits: 1, count: 6, showMs: 950,  gapMs: 180, label: '1けた・6口・ゆっくり' },
+      { id: 10, name: '10級', digits: 1, count: 6, showMs: 800,  gapMs: 170, label: '1けた・6口・ふつう' },
+      { id: 11, name: '9級',  digits: 1, count: 7, showMs: 850,  gapMs: 160, label: '1けた・7口・ふつう' },
+      { id: 12, name: '8級',  digits: 1, count: 8, showMs: 800,  gapMs: 150, label: '1けた・8口・チャレンジ' },
+      { id: 13, name: '7級',  digits: 'mix', count: 3, showMs: 1200, gapMs: 220, label: '2けた入り・3口・ゆっくり' },
+      { id: 14, name: '6級',  digits: 'mix', count: 3, showMs: 1000, gapMs: 200, label: '2けた入り・3口・ふつう' },
+      { id: 15, name: '5級',  digits: 'mix', count: 4, showMs: 1100, gapMs: 200, label: '2けた入り・4口・ゆっくり' },
+      { id: 16, name: '4級',  digits: 'mix', count: 4, showMs: 950,  gapMs: 180, label: '2けた入り・4口・ふつう' },
+      { id: 17, name: '3級',  digits: 'mix', count: 5, showMs: 1000, gapMs: 180, label: '2けた入り・5口・ゆっくり' },
+      { id: 18, name: '2級',  digits: 'mix', count: 5, showMs: 850,  gapMs: 160, label: '2けた入り・5口・ふつう' },
+      { id: 19, name: '1級',  digits: 'mix', count: 5, showMs: 700,  gapMs: 150, label: '2けた入り・5口・はやい' },
+      { id: 20, name: '初段', digits: 2,     count: 5, showMs: 800,  gapMs: 150, label: 'ぜんぶ2けた・5口・めいじん' }
+    ];
+
+    const QUESTIONS_PER_SET = 3; // 1セット3問
+    const PASS_REQUIRED = 2;     // 3問中2問正解で昇級
+    const STORAGE_KEY = 'flash_anzan_g2_save_v1';
+
+    // アプリ状態管理
+    const state = {
+      currentRankIndex: 0,
+      bestRankIndex: 0,
+      soundEnabled: true,
+      phase: 'IDLE', // IDLE, COUNTDOWN, FLASHING, INPUT, FEEDBACK
+      setResults: [], // true / false の配列（最大3）
+      currentNumbers: [],
+      currentAnswer: 0,
+      userInput: '',
+      timers: []
+    };
+
+    // DOM要素キャッシュ
+    const el = {
+      bestRankBadge: document.getElementById('best-rank-badge'),
+      soundToggleBtn: document.getElementById('sound-toggle-btn'),
+      soundIcon: document.getElementById('sound-icon'),
+      openRankModalBtn: document.getElementById('open-rank-modal-btn'),
+      currentRankLabel: document.getElementById('current-rank-label'),
+      rankDesc: document.getElementById('rank-desc'),
+      rankRule: document.getElementById('rank-rule'),
+      progressStars: document.getElementById('progress-stars'),
+      screenStatus: document.getElementById('screen-status'),
+      displayArea: document.getElementById('display-area'),
+      screenSub: document.getElementById('screen-sub'),
+      answerText: document.getElementById('answer-text'),
+      backspaceBtn: document.getElementById('backspace-btn'),
+      numKeys: document.querySelectorAll('.num-key'),
+      submitBtn: document.getElementById('submit-btn'),
+      submitBtnText: document.getElementById('submit-btn-text'),
+      rankModal: document.getElementById('rank-modal'),
+      closeRankModalBtn: document.getElementById('close-rank-modal-btn'),
+      rankListContainer: document.getElementById('rank-list-container'),
+      resetProgressBtn: document.getElementById('reset-progress-btn'),
+      resultModal: document.getElementById('result-modal'),
+      resultIconWrap: document.getElementById('result-icon-wrap'),
+      resultIcon: document.getElementById('result-icon'),
+      resultTitle: document.getElementById('result-title'),
+      resultSubtitle: document.getElementById('result-subtitle'),
+      resultRankBox: document.getElementById('result-rank-box'),
+      resultNextRank: document.getElementById('result-next-rank'),
+      resultNextDesc: document.getElementById('result-next-desc'),
+      resultActionBtn: document.getElementById('result-action-btn'),
+      confettiCanvas: document.getElementById('confetti-canvas')
+    };
+
+    /**
+     * Web Audio API を使った効果音システム（外部音声ファイル不要）
+     */
+    const SoundFX = {
+      ctx: null,
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, duration = 0.1, type = 'sine', volume = 0.15, delay = 0) {
+        if (!state.soundEnabled) return;
+        try {
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (e) {
+          // 音声再生ブロック時は無視
+        }
+      },
+      countdown() {
+        this.playTone(523.25, 0.12, 'triangle', 0.16); // ド
+      },
+      startGo() {
+        this.playTone(783.99, 0.18, 'triangle', 0.18); // ソ
+      },
+      flashTick(index) {
+        // 数字表示のたびに軽快なピッ音
+        const freq = 660 + (index % 2) * 55;
+        this.playTone(freq, 0.07, 'sine', 0.14);
+      },
+      keyTap() {
+        this.playTone(440, 0.05, 'sine', 0.08);
+      },
+      correct() {
+        // ピンポン♪
+        this.playTone(659.25, 0.14, 'triangle', 0.2, 0);    // ミ
+        this.playTone(880.00, 0.28, 'triangle', 0.22, 0.13); // ラ
+      },
+      wrong() {
+        // ブッブー（やさしめの低音）
+        this.playTone(220, 0.16, 'sawtooth', 0.1, 0);
+        this.playTone(196, 0.24, 'sawtooth', 0.1, 0.17);
+      },
+      rankUp() {
+        // 昇級ファンファーレ！
+        const notes = [
+          { f: 523.25, d: 0.12, t: 0.00 }, // ド
+          { f: 659.25, d: 0.12, t: 0.12 }, // ミ
+          { f: 783.99, d: 0.12, t: 0.24 }, // ソ
+          { f: 1046.50, d: 0.45, t: 0.36 } // 高いド
+        ];
+        notes.forEach(n => this.playTone(n.f, n.d, 'triangle', 0.22, n.t));
+      }
+    };
+
+    /**
+     * ローカルストレージへの保存・読み込み
+     */
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (typeof data.currentRankIndex === 'number' && RANKS[data.currentRankIndex]) {
+            state.currentRankIndex = data.currentRankIndex;
+          }
+          if (typeof data.bestRankIndex === 'number' && RANKS[data.bestRankIndex]) {
+            state.bestRankIndex = data.bestRankIndex;
+          }
+          if (typeof data.soundEnabled === 'boolean') {
+            state.soundEnabled = data.soundEnabled;
+          }
+        }
+      } catch (e) {
+        console.warn('保存データの読み込みをスキップしました', e);
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          currentRankIndex: state.currentRankIndex,
+          bestRankIndex: state.bestRankIndex,
+          soundEnabled: state.soundEnabled
+        }));
+      } catch (e) {
+        console.warn('保存に失敗しました', e);
+      }
+    }
+
+    /**
+     * タイマー一括クリア（途中で級を切り替えた際などの安全対策）
+     */
+    function clearAllTimers() {
+      state.timers.forEach(id => clearTimeout(id));
+      state.timers = [];
+    }
+
+    function addTimer(fn, ms) {
+      const id = setTimeout(fn, ms);
+      state.timers.push(id);
+      return id;
+    }
+
+    /**
+     * 問題の数列を生成する（小学2年生が計算しやすいように調整）
+     */
+    function generateProblem(rank) {
+      const nums = [];
+      for (let i = 0; i < rank.count; i++) {
+        let n = 1;
+        if (rank.digits === 1) {
+          // 1〜9のランダム（0は出さない）
+          n = Math.floor(Math.random() * 9) + 1;
+        } else if (rank.digits === 'mix') {
+          // 最初の口は10〜25の2桁、残りは1〜9の1桁を混ぜて2年生が暗算しやすい構成に
+          if (i === 0) {
+            n = Math.floor(Math.random() * 16) + 10; // 10〜25
+          } else {
+            n = Math.floor(Math.random() * 9) + 1;   // 1〜9
+          }
+        } else {
+          // 2桁同士（10〜29）
+          n = Math.floor(Math.random() * 20) + 10;
+        }
+        nums.push(n);
+      }
+      const sum = nums.reduce((acc, v) => acc + v, 0);
+      return { nums, sum };
+    }
+
+    /**
+     * UIのヘッダー・級情報・星進捗を更新
+     */
+    function updateHeaderAndRankUI() {
+      const rank = RANKS[state.currentRankIndex];
+      const bestRank = RANKS[state.bestRankIndex];
+
+      el.currentRankLabel.textContent = rank.name;
+      el.rankDesc.textContent = rank.label;
+      el.rankRule.textContent = `${QUESTIONS_PER_SET}もん中 ${PASS_REQUIRED}もんせいかいで しょうきゅう！`;
+      el.bestRankBadge.textContent = bestRank.name;
+
+      // 音アイコン更新
+      if (state.soundEnabled) {
+        el.soundIcon.className = 'fa-solid fa-volume-high';
+        el.soundToggleBtn.classList.remove('opacity-60');
+      } else {
+        el.soundIcon.className = 'fa-solid fa-volume-xmark';
+        el.soundToggleBtn.classList.add('opacity-60');
+      }
+
+      // 3問分の星表示を更新
+      let starsHtml = '';
+      for (let i = 0; i < QUESTIONS_PER_SET; i++) {
+        if (i < state.setResults.length) {
+          if (state.setResults[i]) {
+            starsHtml += '<i class="fa-solid fa-star text-amber-400 drop-shadow-sm"></i>';
+          } else {
+            starsHtml += '<i class="fa-solid fa-circle-xmark text-rose-400"></i>';
+          }
+        } else {
+          starsHtml += '<i class="fa-regular fa-star text-slate-300"></i>';
+        }
+      }
+      el.progressStars.innerHTML = starsHtml;
+    }
+
+    /**
+     * テンキーと回答ボタンの有効/無効切り替え
+     */
+    function setInputEnabled(enabled) {
+      el.numKeys.forEach(btn => btn.disabled = !enabled);
+      el.backspaceBtn.disabled = !enabled;
+      el.submitBtn.disabled = !enabled;
+    }
+
+    /**
+     * 入力中の数字表示を更新
+     */
+    function updateAnswerDisplay() {
+      if (state.userInput === '') {
+        el.answerText.textContent = '？';
+        el.answerText.className = 'text-slate-400';
+      } else {
+        el.answerText.textContent = state.userInput;
+        el.answerText.className = 'text-slate-800';
+      }
+    }
+
+    /**
+     * 待機画面（スタートボタン表示）に戻す
+     */
+    function renderIdleScreen() {
+      clearAllTimers();
+      state.phase = 'IDLE';
+      state.userInput = '';
+      updateAnswerDisplay();
+      setInputEnabled(false);
+
+      const qNum = state.setResults.length + 1;
+      el.screenStatus.textContent = `だい ${qNum} もん（全${QUESTIONS_PER_SET}もん）`;
+      el.screenSub.textContent = 'でてくる 数字を ぜんぶ たそう！';
+      el.submitBtnText.textContent = 'こたえあわせ！';
+
+      el.displayArea.innerHTML = `
+        <button id="start-btn" type="button"
+          class="bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-white font-black text-2xl sm:text-3xl px-8 py-4 rounded-3xl shadow-[0_6px_0_#c2410c] btn-push flex items-center gap-3">
+          <i class="fa-solid fa-play"></i>
+          <span>スタート！</span>
+        </button>
+      `;
+      document.getElementById('start-btn').addEventListener('click', startQuestion);
+    }
+
+    /**
+     * 1問分のカウントダウン＆フラッシュ開始
+     */
+    function startQuestion() {
+      if (state.phase !== 'IDLE' && state.phase !== 'FEEDBACK') return;
+      clearAllTimers();
+      SoundFX.ensureContext();
+
+      state.phase = 'COUNTDOWN';
+      state.userInput = '';
+      updateAnswerDisplay();
+      setInputEnabled(false);
+      el.submitBtnText.textContent = 'こたえあわせ！';
+
+      const rank = RANKS[state.currentRankIndex];
+      const problem = generateProblem(rank);
+      state.currentNumbers = problem.nums;
+      state.currentAnswer = problem.sum;
+
+      const qNum = state.setResults.length + 1;
+      el.screenStatus.textContent = `だい ${qNum} もん スタート！`;
+      el.screenSub.textContent = 'めを はなさないでね！';
+
+      // 3 → 2 → 1 カウントダウン
+      const counts = ['3', '2', '1'];
+      counts.forEach((c, idx) => {
+        addTimer(() => {
+          SoundFX.countdown();
+          el.displayArea.innerHTML = `
+            <div class="flash-pop text-6xl sm:text-7xl font-black text-amber-300 tracking-wider">
+              ${c}
+            </div>
+          `;
+        }, idx * 650);
+      });
+
+      // カウントダウン終了後にフラッシュ開始
+      addTimer(() => {
+        runFlashSequence(rank);
+      }, counts.length * 650);
+    }
+
+    /**
+     * 数字を順番にフラッシュ表示する
+     */
+    function runFlashSequence(rank) {
+      state.phase = 'FLASHING';
+      const stepDuration = rank.showMs + rank.gapMs;
+
+      state.currentNumbers.forEach((num, idx) => {
+        const startTime = idx * stepDuration;
+
+        // 数字を表示するタイミング
+        addTimer(() => {
+          SoundFX.flashTick(idx);
+          el.screenStatus.textContent = `${idx + 1} ばんめ / ${rank.count}こ`;
+          el.screenSub.textContent = 'あたまの なかで たしていこう！';
+          el.displayArea.innerHTML = `
+            <div class="flash-pop text-7xl sm:text-8xl font-black text-white tracking-tight">
+              ${num}
+            </div>
+          `;
+        }, startTime);
+
+        // 同じ数字が連続しても切り替わりが分かるように一瞬ブランクを入れる
+        addTimer(() => {
+          el.displayArea.innerHTML = `<div class="h-20"></div>`;
+        }, startTime + rank.showMs);
+      });
+
+      // 全口表示完了後に入力フェーズへ移行
+      const totalDuration = state.currentNumbers.length * stepDuration;
+      addTimer(() => {
+        enterInputPhase();
+      }, totalDuration);
+    }
+
+    /**
+     * 回答入力フェーズへ移行
+     */
+    function enterInputPhase() {
+      state.phase = 'INPUT';
+      el.screenStatus.textContent = 'ぜんぶで いくつに なった？';
+      el.screenSub.textContent = '下の ボタンで こたえを いれてね';
+      el.displayArea.innerHTML = `
+        <div class="flash-pop text-6xl sm:text-7xl font-black text-sky-400">
+          ？
+        </div>
+      `;
+      setInputEnabled(true);
+    }
+
+    /**
+     * テンキー入力ハンドラ
+     */
+    function handleDigitInput(digit) {
+      if (state.phase !== 'INPUT') return;
+      if (state.userInput.length >= 4) return; // 最大4桁まで
+
+      SoundFX.keyTap();
+      // 先頭が0のときは置き換え
+      if (state.userInput === '0') {
+        state.userInput = digit;
+      } else {
+        state.userInput += digit;
+      }
+      updateAnswerDisplay();
+    }
+
+    function handleBackspace() {
+      if (state.phase !== 'INPUT') return;
+      if (state.userInput.length === 0) return;
+      SoundFX.keyTap();
+      state.userInput = state.userInput.slice(0, -1);
+      updateAnswerDisplay();
+    }
+
+    /**
+     * 答え合わせ＆次の問題への進行処理
+     */
+    function handleSubmitOrNext() {
+      if (state.phase === 'INPUT') {
+        if (state.userInput === '') return;
+
+        const userVal = parseInt(state.userInput, 10);
+        const isCorrect = userVal === state.currentAnswer;
+        state.phase = 'FEEDBACK';
+        state.setResults.push(isCorrect);
+        updateHeaderAndRankUI();
+
+        // テンキーだけ無効化し、メインボタンは「つぎへ」にする
+        el.numKeys.forEach(btn => btn.disabled = true);
+        el.backspaceBtn.disabled = true;
+
+        const formula = `${state.currentNumbers.join(' ＋ ')} ＝ ${state.currentAnswer}`;
+        el.screenSub.textContent = formula;
+
+        if (isCorrect) {
+          SoundFX.correct();
+          el.screenStatus.textContent = 'だいせいかい！！すごい！';
+          el.displayArea.innerHTML = `
+            <div class="flash-pop flex flex-col items-center">
+              <div class="text-5xl sm:text-6xl font-black text-emerald-400 mb-1">
+                <i class="fa-regular fa-circle"></i> せいかい！
+              </div>
+              <div class="text-2xl sm:text-3xl font-black text-white">こたえ：${state.currentAnswer}</div>
+            </div>
+          `;
+        } else {
+          SoundFX.wrong();
+          el.screenStatus.textContent = 'おしい！つぎ がんばろう！';
+          el.displayArea.innerHTML = `
+            <div class="flash-pop flex flex-col items-center">
+              <div class="text-4xl sm:text-5xl font-black text-rose-400 mb-1">
+                <i class="fa-solid fa-xmark"></i> ざんねん…
+              </div>
+              <div class="text-xl sm:text-2xl font-black text-white">せいかいは <span class="text-amber-300 text-3xl">${state.currentAnswer}</span></div>
+            </div>
+          `;
+        }
+
+        if (state.setResults.length >= QUESTIONS_PER_SET) {
+          el.submitBtnText.textContent = 'けっかを みる！';
+        } else {
+          el.submitBtnText.textContent = 'つぎの もんだいへ！';
+        }
+      } else if (state.phase === 'FEEDBACK') {
+        if (state.setResults.length >= QUESTIONS_PER_SET) {
+          finishSetAndShowResult();
+        } else {
+          startQuestion();
+        }
+      }
+    }
+
+    /**
+     * 3問1セット終了時の判定・昇級モーダル表示
+     */
+    function finishSetAndShowResult() {
+      const correctCount = state.setResults.filter(Boolean).length;
+      const passed = correctCount >= PASS_REQUIRED;
+      const isMaxRank = state.currentRankIndex >= RANKS.length - 1;
+
+      el.resultSubtitle.textContent = `${QUESTIONS_PER_SET}もん中 ${correctCount}もん せいかい！`;
+
+      if (passed) {
+        SoundFX.rankUp();
+        launchConfetti();
+
+        if (!isMaxRank) {
+          const nextIdx = state.currentRankIndex + 1;
+          const nextRank = RANKS[nextIdx];
+          state.currentRankIndex = nextIdx;
+          if (nextIdx > state.bestRankIndex) {
+            state.bestRankIndex = nextIdx;
+          }
+          saveProgress();
+
+          el.resultIconWrap.className = 'w-20 h-20 mx-auto mb-3 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center text-4xl trophy-bounce shadow-inner';
+          el.resultIcon.className = 'fa-solid fa-trophy';
+          el.resultTitle.textContent = 'しょうきゅう おめでとう！';
+          el.resultTitle.className = 'text-2xl font-black text-amber-600 mb-1';
+          el.resultRankBox.classList.remove('hidden');
+          el.resultNextRank.textContent = nextRank.name;
+          el.resultNextDesc.textContent = nextRank.label;
+          el.resultActionBtn.textContent = `${nextRank.name}に ちょうせん！`;
+        } else {
+          // 初段クリア！
+          el.resultIconWrap.className = 'w-20 h-20 mx-auto mb-3 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center text-4xl trophy-bounce shadow-inner';
+          el.resultIcon.className = 'fa-solid fa-crown';
+          el.resultTitle.textContent = '初段 ごうかく！めいじん！';
+          el.resultTitle.className = 'text-2xl font-black text-orange-600 mb-1';
+          el.resultRankBox.classList.remove('hidden');
+          el.resultNextRank.textContent = 'フラッシュ暗算マスター';
+          el.resultNextDesc.textContent = 'すべての 級を クリアしました！';
+          el.resultActionBtn.textContent = 'もういちど 初段であそぶ';
+        }
+      } else {
+        // 不合格（同じ級に再挑戦）
+        const stayRank = RANKS[state.currentRankIndex];
+        el.resultIconWrap.className = 'w-20 h-20 mx-auto mb-3 rounded-full bg-sky-100 text-sky-500 flex items-center justify-center text-4xl shadow-inner';
+        el.resultIcon.className = 'fa-solid fa-fire';
+        el.resultTitle.textContent = 'あと すこし！';
+        el.resultTitle.className = 'text-2xl font-black text-sky-600 mb-1';
+        el.resultRankBox.classList.remove('hidden');
+        el.resultNextRank.textContent = `${stayRank.name} に もういちど`;
+        el.resultNextDesc.textContent = `${PASS_REQUIRED}もん せいかいで しょうきゅうだよ！`;
+        el.resultActionBtn.textContent = 'もういちど ちょうせん！';
+      }
+
+      el.resultModal.classList.remove('hidden');
+      el.resultModal.classList.add('flex');
+    }
+
+    /**
+     * 級一覧モーダルの生成・表示
+     */
+    function openRankModal() {
+      clearAllTimers();
+      el.rankListContainer.innerHTML = '';
+
+      RANKS.forEach((r, idx) => {
+        const isCurrent = idx === state.currentRankIndex;
+        const isCleared = idx < state.bestRankIndex || (idx === RANKS.length - 1 && state.bestRankIndex === idx);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `p-2.5 rounded-2xl border-2 text-left flex flex-col justify-between transition btn-push ${
+          isCurrent
+            ? 'bg-sky-100 border-sky-500 shadow-sm'
+            : 'bg-white hover:bg-amber-50 border-slate-200'
+        }`;
+
+        btn.innerHTML = `
+          <div class="flex items-center justify-between w-full mb-1">
+            <span class="font-black text-base ${isCurrent ? 'text-sky-700' : 'text-slate-800'}">${r.name}</span>
+            ${isCleared ? '<i class="fa-solid fa-crown text-amber-400 text-xs"></i>' : ''}
+          </div>
+          <div class="text-[10px] font-bold text-slate-500 leading-tight">${r.label}</div>
+        `;
+
+        btn.addEventListener('click', () => {
+          state.currentRankIndex = idx;
+          state.setResults = [];
+          saveProgress();
+          updateHeaderAndRankUI();
+          closeRankModal();
+          renderIdleScreen();
+        });
+
+        el.rankListContainer.appendChild(btn);
+      });
+
+      el.rankModal.classList.remove('hidden');
+      el.rankModal.classList.add('flex');
+    }
+
+    function closeRankModal() {
+      el.rankModal.classList.add('hidden');
+      el.rankModal.classList.remove('flex');
+    }
+
+    /**
+     * 紙吹雪アニメーション（昇級時のお祝い演出）
+     */
+    function launchConfetti() {
+      const canvas = el.confettiCanvas;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6', '#ef4444'];
+      const particles = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        speedY: Math.random() * 3.5 + 2.5,
+        speedX: Math.random() * 2 - 1,
+        angle: Math.random() * 360,
+        spin: Math.random() * 6 - 3
+      }));
+
+      let frame = 0;
+      const maxFrames = 140;
+
+      function animateConfetti() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.y += p.speedY;
+          p.x += p.speedX;
+          p.angle += p.spin;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.angle * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+
+        frame++;
+        if (frame < maxFrames) {
+          requestAnimationFrame(animateConfetti);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      animateConfetti();
+    }
+
+    /**
+     * イベントリスナー登録
+     */
+    function bindEvents() {
+      // 数字ボタン
+      el.numKeys.forEach(btn => {
+        btn.addEventListener('click', () => {
+          handleDigitInput(btn.dataset.num);
+        });
+      });
+
+      // けすボタン
+      el.backspaceBtn.addEventListener('click', handleBackspace);
+
+      // こたえあわせ / つぎへボタン
+      el.submitBtn.addEventListener('click', handleSubmitOrNext);
+
+      // 音切り替え
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveProgress();
+        updateHeaderAndRankUI();
+        if (state.soundEnabled) SoundFX.keyTap();
+      });
+
+      // 級選択モーダル
+      el.openRankModalBtn.addEventListener('click', openRankModal);
+      el.closeRankModalBtn.addEventListener('click', closeRankModal);
+
+      // 記録リセット（確認インライン切り替え方式：confirm()不使用）
+      let resetConfirmStep = false;
+      el.resetProgressBtn.addEventListener('click', () => {
+        if (!resetConfirmStep) {
+          resetConfirmStep = true;
+          el.resetProgressBtn.textContent = 'ほんとうに 20級にもどす？(もう1回おす)';
+          setTimeout(() => {
+            resetConfirmStep = false;
+            el.resetProgressBtn.textContent = 'きろくをリセット';
+          }, 3500);
+        } else {
+          resetConfirmStep = false;
+          el.resetProgressBtn.textContent = 'きろくをリセット';
+          state.currentRankIndex = 0;
+          state.bestRankIndex = 0;
+          state.setResults = [];
+          saveProgress();
+          updateHeaderAndRankUI();
+          closeRankModal();
+          renderIdleScreen();
+        }
+      });
+
+      // 結果モーダルの「つぎへ」ボタン
+      el.resultActionBtn.addEventListener('click', () => {
+        el.resultModal.classList.add('hidden');
+        el.resultModal.classList.remove('flex');
+        state.setResults = [];
+        updateHeaderAndRankUI();
+        renderIdleScreen();
+      });
+
+      // PCキーボード対応（数字キー・Backspace・Enter）
+      document.addEventListener('keydown', (e) => {
+        if (!el.rankModal.classList.contains('hidden') || !el.resultModal.classList.contains('hidden')) {
+          return;
+        }
+        if (e.key >= '0' && e.key <= '9') {
+          handleDigitInput(e.key);
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+          handleBackspace();
+        } else if (e.key === 'Enter') {
+          if (state.phase === 'IDLE') {
+            startQuestion();
+          } else if (state.phase === 'INPUT' || state.phase === 'FEEDBACK') {
+            handleSubmitOrNext();
+          }
+        }
+      });
+    }
+
+    // 初期化実行
+    window.addEventListener('DOMContentLoaded', () => {
+      loadProgress();
+      updateHeaderAndRankUI();
+      bindEvents();
+      renderIdleScreen();
+    });
+  </script>
+</body>
+</html>
